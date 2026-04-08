@@ -10,6 +10,8 @@ downloads/
 eggs/
 .eggs/
 lib/
+!frontend/src/lib/
+!frontend/src/lib/*.js
 lib64/
 parts/
 sdist/
@@ -178,3 +180,6 @@ htmlcov/
 # Local development
 .local/
 .env.prod.iitk
+
+# Utility Scripts
+backend/scripts/
