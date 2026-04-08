@@ -1,6 +1,11 @@
-from django.test import TestCase
+from decimal import Decimal
 
-from .models import Canteen, CanteenPaymentConfig
+from django.test import TestCase
+from rest_framework.test import APITestCase
+
+from apps.users.models import Role, Staff, User
+
+from .models import Canteen, CanteenMenuCategory, CanteenMenuItem, CanteenPaymentConfig
 from .serializers import CanteenPaymentConfigSerializer
 
 
@@ -51,3 +56,73 @@ class CanteenPaymentConfigSerializerTests(TestCase):
         self.assertTrue(serializer.is_valid(), serializer.errors)
         updated_config = serializer.save()
         self.assertEqual(updated_config.upi_id, "canteen@upi")
+
+
+class CanteenManagerMenuApiTests(APITestCase):
+    def setUp(self):
+        self.canteen = Canteen.objects.create(name="Issue 21 Canteen", location="Hall 21")
+        self.manager_role = Role.objects.create(role_name="canteen_manager")
+        self.manager = User.objects.create_user(
+            email="issue21.manager@iitk.ac.in",
+            password="password123",
+            role=self.manager_role,
+            is_active=True,
+            is_verified=True,
+        )
+        Staff.objects.create(
+            user=self.manager,
+            full_name="Issue 21 Manager",
+            employee_code="ISSUE21MGR",
+            canteen=self.canteen,
+        )
+        self.client.force_authenticate(user=self.manager)
+
+    def test_manager_can_add_menu_item_using_named_category(self):
+        response = self.client.post(
+            "/api/canteen-manager/menu/",
+            {
+                "item_name": "Cheese Toast",
+                "description": "Toast with cheese",
+                "price": "55.00",
+                "category": "snacks",
+                "is_veg": True,
+                "preparation_time_mins": 10,
+                "is_available": True,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data["category_name"], "Snacks")
+
+        menu_item = CanteenMenuItem.objects.get(item_name="Cheese Toast")
+        self.assertEqual(menu_item.canteen_id, self.canteen.id)
+        self.assertEqual(menu_item.category.category_name, "Snacks")
+
+    def test_manager_can_update_menu_item_using_named_category(self):
+        original_category = CanteenMenuCategory.objects.create(
+            canteen=self.canteen,
+            category_name="Snacks",
+            display_order=1,
+        )
+        menu_item = CanteenMenuItem.objects.create(
+            canteen=self.canteen,
+            category=original_category,
+            item_name="Cold Coffee",
+            description="Iced coffee",
+            price=Decimal("65.00"),
+            preparation_time_mins=8,
+            is_veg=True,
+            is_available=True,
+        )
+
+        response = self.client.patch(
+            f"/api/canteen-manager/menu/{menu_item.id}/",
+            {"category": "beverages"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        menu_item.refresh_from_db()
+        self.assertEqual(menu_item.category.category_name, "Beverages")
+        self.assertEqual(response.data["category_name"], "Beverages")
